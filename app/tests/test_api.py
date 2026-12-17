@@ -68,3 +68,25 @@ def test_review_unknown_thread_returns_404():
 def test_empty_question_is_rejected():
     response = client.post("/ask", data={"question": ""})
     assert response.status_code == 422
+
+
+def test_responses_include_a_trace_summary():
+    body = client.post("/ask", data={"question": "what is 2 + 2"}).json()
+    assert body["trace"]["total_ms"] >= 0
+    assert "calculator" in {n["node"] for n in body["trace"]["nodes"]}
+
+
+def test_trace_endpoint_returns_spans():
+    first = client.post("/ask", data={"question": "what does this warning mean?"},
+                        files=_warning_photo()).json()
+    paused = client.get(f"/trace/{first['thread_id']}").json()
+    assert paused["status"] == "awaiting_review"
+
+    client.post(f"/review/{first['thread_id']}", json={"decision": "approve"})
+    done = client.get(f"/trace/{first['thread_id']}").json()
+    assert done["status"] == "complete"
+    assert "review" in {s["node"] for s in done["spans"]}
+
+
+def test_trace_unknown_thread_returns_404():
+    assert client.get("/trace/does-not-exist").status_code == 404

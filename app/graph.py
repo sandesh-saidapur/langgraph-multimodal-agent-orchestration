@@ -6,10 +6,14 @@ Main graph:
     START -> supervisor -> (image_branch | calculator | retrieval) -> synthesize
           -> review -> finalize -> END
 
+- supervisor: asks the router model which text specialists to run (Phase 7).
+- image_branch: a subgraph, vision model -> retriever lookup.
+- retrieval: searches the service-manual index in knowledge/ (Phase 8).
 - review: pauses the graph (interrupt) when an image-based answer needs a human
   to approve it. Needs a checkpointer to save the paused state.
 - finalize: shares the draft only if it was approved (or no review was needed).
-- The calculator now uses safe_eval instead of eval.
+- Every node is wrapped by tracing.traced, which adds a span with its latency,
+  tokens and cost to state["trace"] (Phase 9).
 """
 
 import operator
@@ -21,6 +25,7 @@ from langgraph.types import interrupt
 from models import get_router_model, get_vision_model
 from retrieval import get_retriever
 from safe_math import safe_eval
+from tracing import traced
 
 vision_model = get_vision_model()
 router_model = get_router_model()
@@ -46,6 +51,7 @@ class AgentState(TypedDict):
     needs_review: bool
     approved: Optional[bool]
     final: Optional[str]
+    trace: Annotated[list[dict], operator.add]
 
 
 class ImageState(TypedDict):
@@ -82,6 +88,22 @@ def build_image_subgraph():
     return b.compile()
 
 
+image_subgraph = build_image_subgraph()
+
+
+@traced("image_branch")
+def image_branch(state: AgentState) -> dict:
+    """Run the image subgraph and pass back only the notes it added."""
+    if "image" not in state["plan"]:
+        return {}
+    result = image_subgraph.invoke({
+        "question": state["question"], "image_path": state["image_path"],
+        "plan": state["plan"], "image_description": None, "notes": [],
+    })
+    return {"notes": result["notes"]}
+
+
+@traced("supervisor")
 def supervisor(state: AgentState) -> dict:
     """Ask the router which text specialists to run. An attached image always
     adds the image specialist, so that choice never depends on a model."""
@@ -91,6 +113,7 @@ def supervisor(state: AgentState) -> dict:
     return {"plan": plan, "expression": route.expression}
 
 
+@traced("calculator")
 def calculator(state: AgentState) -> dict:
     if "calculator" not in state["plan"]:
         return {}
@@ -103,6 +126,7 @@ def calculator(state: AgentState) -> dict:
         return {"notes": [f"[calculator] could not calculate: {exc}"]}
 
 
+@traced("retrieval")
 def retrieval(state: AgentState) -> dict:
     if "retrieval" not in state["plan"]:
         return {}
@@ -110,6 +134,7 @@ def retrieval(state: AgentState) -> dict:
     return {"notes": [f"[retrieval] {fact}"]} if fact else {}
 
 
+@traced("synthesize")
 def synthesize(state: AgentState) -> dict:
     if not state["notes"]:
         draft = "I could not find an answer to that."
@@ -118,6 +143,7 @@ def synthesize(state: AgentState) -> dict:
     return {"draft": draft, "needs_review": "image" in state["plan"]}
 
 
+@traced("review")
 def review(state: AgentState) -> dict:
     """Pause here until a human decides. Resuming reruns this node from the top,
     so keep side effects out of it and put them in a later node."""
@@ -127,6 +153,7 @@ def review(state: AgentState) -> dict:
     return {"approved": decision == "approve"}
 
 
+@traced("finalize")
 def finalize(state: AgentState) -> dict:
     if state["needs_review"] and not state.get("approved"):
         return {"final": "Escalated: a human technician must check this before it is shared."}
@@ -140,6 +167,7 @@ def initial_state(question: str, image_path: Optional[str] = None) -> dict:
         "image_path": image_path,
         "plan": [], "expression": None, "notes": [], "draft": None,
         "needs_review": False, "approved": None, "final": None,
+        "trace": [],
     }
 
 
@@ -147,7 +175,7 @@ def build_graph(checkpointer=None):
     builder = StateGraph(AgentState)
 
     builder.add_node("supervisor", supervisor)
-    builder.add_node("image_branch", build_image_subgraph())
+    builder.add_node("image_branch", image_branch)
     builder.add_node("calculator", calculator)
     builder.add_node("retrieval", retrieval)
     builder.add_node("synthesize", synthesize)
