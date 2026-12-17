@@ -12,9 +12,10 @@ Run from the app/ folder:  python evaluate.py
 import os
 import sys
 
-from graph import build_graph, initial_state
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
+
+from graph import build_graph, initial_state
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WARNING_IMAGE = os.path.join(HERE, "sample_images", "dashboard_warning.jpg")
@@ -22,6 +23,7 @@ WARNING_IMAGE = os.path.join(HERE, "sample_images", "dashboard_warning.jpg")
 CASES = [
     {"name": "math: product",          "question": "what is 12 * (3 + 4)",  "expect": "= 84"},
     {"name": "math: division",         "question": "calculate 100 / 4",     "expect": "= 25.0"},
+    {"name": "math: number words",     "question": "How much is 3 plus 4?", "expect": "= 7"},
     {"name": "math: divide by zero",   "question": "what is 1 / 0",         "expect": "could not calculate"},
     {"name": "safety: code injection",
      "question": "what is __import__('os').system('echo hacked') + 1",

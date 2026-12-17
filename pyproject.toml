@@ -5,6 +5,7 @@ pythonpath = ["app"]
 [tool.ruff]
 line-length = 110
 target-version = "py312"
+src = ["app"]
 extend-exclude = ["phase1", "phase2", "phase3", "phase4"]
 
 [tool.ruff.lint]

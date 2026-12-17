@@ -1,5 +1,5 @@
 """
-Phase 4: reliability.
+The deployed agent graph (Phases 4 to 9).
 
 Main graph:
 
@@ -13,12 +13,12 @@ Main graph:
 """
 
 import operator
-import re
 from typing import Annotated, Optional, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
-from models import MockVisionModel
+
+from models import get_router_model, get_vision_model
 from safe_math import safe_eval
 
 KNOWLEDGE_BASE = {
@@ -31,7 +31,8 @@ KNOWLEDGE_BASE = {
                       "and have it checked by a workshop.",
 }
 
-vision_model = MockVisionModel()
+vision_model = get_vision_model()
+router_model = get_router_model()
 
 
 def search_kb(text: str) -> Optional[str]:
@@ -46,6 +47,7 @@ class AgentState(TypedDict):
     question: str
     image_path: Optional[str]
     plan: list[str]
+    expression: Optional[str]
     notes: Annotated[list[str], operator.add]
     draft: Optional[str]
     needs_review: bool
@@ -88,20 +90,20 @@ def build_image_subgraph():
 
 
 def supervisor(state: AgentState) -> dict:
-    plan = []
-    if state.get("image_path"):
-        plan.append("image")
-    if re.search(r"\d", state["question"]) and re.search(r"[\+\-\*\/]|calculate|what is", state["question"].lower()):
-        plan.append("calculator")
-    else:
-        plan.append("retrieval")
-    return {"plan": plan}
+    """Ask the router which text specialists to run. An attached image always
+    adds the image specialist, so that choice never depends on a model."""
+    route = router_model.plan(state["question"])
+    plan = ["image"] if state.get("image_path") else []
+    plan += [s for s in route.specialists if s not in plan]
+    return {"plan": plan, "expression": route.expression}
 
 
 def calculator(state: AgentState) -> dict:
     if "calculator" not in state["plan"]:
         return {}
-    expression = re.sub(r"^(what is|calculate)\s*", "", state["question"].strip().lower())
+    expression = state.get("expression")
+    if not expression:
+        return {"notes": ["[calculator] could not calculate: no expression found"]}
     try:
         return {"notes": [f"[calculator] {expression} = {safe_eval(expression)}"]}
     except (ValueError, SyntaxError, ZeroDivisionError) as exc:
@@ -143,7 +145,7 @@ def initial_state(question: str, image_path: Optional[str] = None) -> dict:
     return {
         "question": question,
         "image_path": image_path,
-        "plan": [], "notes": [], "draft": None,
+        "plan": [], "expression": None, "notes": [], "draft": None,
         "needs_review": False, "approved": None, "final": None,
     }
 
