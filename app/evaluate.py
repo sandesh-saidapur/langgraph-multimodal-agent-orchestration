@@ -37,6 +37,53 @@ CASES = [
 ]
 
 
+# Retrieval set: questions phrased differently from the passages, each with
+# the heading of the passage it should find. None means nothing should match.
+RETRIEVAL_CASES = [
+    ("my check engine light is on, what should I do?",       "Engine warning light"),
+    ("the engine light is flashing while I drive",           "Engine warning light"),
+    ("red oil can symbol on the dash",                       "Oil pressure warning light"),
+    ("car is overheating and the thermometer light is red",  "Coolant temperature warning light"),
+    ("battery symbol lit while driving",                     "Battery charging warning light"),
+    ("how often should I change the oil?",                   "Oil change interval"),
+    ("brakes squeal when I stop",                            "Brake pads and discs"),
+    ("what is the legal minimum tread depth?",               "Tread depth"),
+    ("should I rotate my tyres?",                            "Tyre rotation"),
+    ("when does the timing belt need replacing?",            "Timing belt replacement"),
+    ("my car is slow to start on cold mornings",             "Battery care"),
+    ("one of my tyres looks flat and an amber light came on", "Tyre pressure warning light"),
+    ("where is BMW based?",                                  "BMW"),
+    ("which city is Audi from?",                             "Audi"),
+    ("what is langgraph used for",                           "LangGraph"),
+    ("tell me about Lada",                                   None),
+    ("what's the weather tomorrow",                          None),
+]
+MIN_HIT_AT_1 = 0.8
+
+
+def run_retrieval_cases() -> bool:
+    from retrieval import get_retriever
+
+    retriever = get_retriever()
+    hit1 = hit3 = 0
+    for question, expected in RETRIEVAL_CASES:
+        headings = [h.passage.heading for h in retriever.search(question, k=3)]
+        if expected is None:
+            ok1 = ok3 = not headings
+        else:
+            ok1 = headings[:1] == [expected]
+            ok3 = expected in headings
+        hit1 += ok1
+        hit3 += ok3
+        print(f"{'PASS' if ok1 else 'FAIL'}  retrieval: {question!r}")
+        if not ok1:
+            print(f"      expected: {expected!r}  got: {headings}")
+    n = len(RETRIEVAL_CASES)
+    print(f"\nRetrieval: hit@1 {hit1 / n:.2f}, hit@3 {hit3 / n:.2f} over {n} questions "
+          f"(gate: hit@1 >= {MIN_HIT_AT_1})")
+    return hit1 / n >= MIN_HIT_AT_1
+
+
 def run_case(case: dict) -> str:
     graph = build_graph(checkpointer=MemorySaver())
     config = {"configurable": {"thread_id": case["name"]}}
@@ -61,8 +108,10 @@ def run_agent_cases() -> bool:
 
 
 def main() -> int:
-    ok = run_agent_cases()
-    return 0 if ok else 1
+    agent_ok = run_agent_cases()
+    print()
+    retrieval_ok = run_retrieval_cases()
+    return 0 if agent_ok and retrieval_ok else 1
 
 
 if __name__ == "__main__":

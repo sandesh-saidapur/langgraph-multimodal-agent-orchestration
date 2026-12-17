@@ -19,28 +19,21 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from models import get_router_model, get_vision_model
+from retrieval import get_retriever
 from safe_math import safe_eval
-
-KNOWLEDGE_BASE = {
-    "porsche": "Porsche AG is a German sports car manufacturer headquartered in Stuttgart.",
-    "bmw": "BMW is a German manufacturer of cars and motorcycles headquartered in Munich.",
-    "audi": "Audi is a German car manufacturer headquartered in Ingolstadt.",
-    "langgraph": "LangGraph is a framework for building stateful, long-running agents.",
-    "engine warning": "An orange engine warning light usually means the engine management "
-                      "system has logged a fault. Read the fault code with an OBD-II scanner "
-                      "and have it checked by a workshop.",
-}
 
 vision_model = get_vision_model()
 router_model = get_router_model()
+retriever = get_retriever()
 
 
 def search_kb(text: str) -> Optional[str]:
-    text = text.lower()
-    for key, fact in KNOWLEDGE_BASE.items():
-        if key in text:
-            return fact
-    return None
+    """The best passage for the text, with its source, or None if nothing is relevant."""
+    hits = retriever.search(text, k=1)
+    if not hits:
+        return None
+    best = hits[0].passage
+    return f"({best.citation}) {best.text}"
 
 
 class AgentState(TypedDict):
