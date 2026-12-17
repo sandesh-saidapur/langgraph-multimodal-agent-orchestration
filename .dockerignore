@@ -1,0 +1,10 @@
+.git
+.github
+**/__pycache__
+**/*.db
+app/uploads
+phase1
+phase2
+phase3
+phase4
+docs
