@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint and API tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Lint
+        run: ruff check .
+      - name: Tests
+        run: pytest -q
+
+  evaluate:
+    name: Agent evaluation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements.txt
+      - name: Run the evaluation set
+        working-directory: app
+        run: python evaluate.py | tee evaluation-report.txt; exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evaluation-report
+          path: app/evaluation-report.txt
+
+  docker:
+    name: Docker build and smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t multimodal-agent .
+      - name: Start the container
+        run: docker run -d --name agent -p 8000:8000 multimodal-agent
+      - name: Wait for /health
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8000/health && exit 0
+            sleep 1
+          done
+          docker logs agent
+          exit 1
+      - name: Ask a maths question
+        run: |
+          answer=$(curl -fsS -X POST http://127.0.0.1:8000/ask -F "question=what is 12 * (3 + 4)")
+          echo "$answer"
+          echo "$answer" | grep -q "= 84"
+      - name: Container logs
+        if: always()
+        run: docker logs agent

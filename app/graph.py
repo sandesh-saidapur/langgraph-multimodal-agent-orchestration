@@ -16,12 +16,10 @@ import operator
 import re
 from typing import Annotated, Optional, TypedDict
 
-from langgraph.graph import StateGraph, START, END
+from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
-
 from models import MockVisionModel
 from safe_math import safe_eval
-
 
 KNOWLEDGE_BASE = {
     "porsche": "Porsche AG is a German sports car manufacturer headquartered in Stuttgart.",
@@ -138,6 +136,16 @@ def finalize(state: AgentState) -> dict:
     if state["needs_review"] and not state.get("approved"):
         return {"final": "Escalated: a human technician must check this before it is shared."}
     return {"final": state["draft"]}
+
+
+def initial_state(question: str, image_path: Optional[str] = None) -> dict:
+    """The state a new run starts from."""
+    return {
+        "question": question,
+        "image_path": image_path,
+        "plan": [], "notes": [], "draft": None,
+        "needs_review": False, "approved": None, "final": None,
+    }
 
 
 def build_graph(checkpointer=None):

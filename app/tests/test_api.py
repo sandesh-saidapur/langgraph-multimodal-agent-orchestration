@@ -11,8 +11,8 @@ _TMP = tempfile.mkdtemp()
 os.environ["CHECKPOINT_DB"] = os.path.join(_TMP, "test_checkpoints.db")
 os.environ["UPLOAD_DIR"] = os.path.join(_TMP, "uploads")
 
-from fastapi.testclient import TestClient  # noqa: E402
 from api import app  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
 
 client = TestClient(app)
 

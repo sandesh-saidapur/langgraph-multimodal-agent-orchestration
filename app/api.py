@@ -18,11 +18,10 @@ import uuid
 from typing import Literal, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel
+from graph import build_graph, initial_state
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
-
-from graph import build_graph
+from pydantic import BaseModel
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_DIR = os.environ.get("UPLOAD_DIR", os.path.join(BASE_DIR, "uploads"))
@@ -73,13 +72,7 @@ def ask(question: str = Form(..., min_length=1, max_length=500),
         with open(image_path, "wb") as out:
             shutil.copyfileobj(image.file, out)
 
-    state = {
-        "question": question,
-        "image_path": image_path,
-        "plan": [], "notes": [], "draft": None,
-        "needs_review": False, "approved": None, "final": None,
-    }
-    result = graph.invoke(state, _config(thread_id))
+    result = graph.invoke(initial_state(question, image_path), _config(thread_id))
 
     if "__interrupt__" in result:
         draft = result["__interrupt__"][0].value["draft"]

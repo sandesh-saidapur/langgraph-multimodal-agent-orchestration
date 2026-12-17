@@ -1,5 +1,7 @@
 # LangGraph Multimodal Agent Orchestration
 
+[![CI](https://github.com/sandesh-saidapur/langgraph-multimodal-agent-orchestration/actions/workflows/ci.yml/badge.svg)](https://github.com/sandesh-saidapur/langgraph-multimodal-agent-orchestration/actions/workflows/ci.yml)
+
 A LangGraph agent that answers questions about text and images. A supervisor plans which specialists are needed, they run in parallel, and answers based on images wait for a human to approve them before they are shared. The agent is served as a FastAPI web service.
 
 Author: Sandesh Saidapur
